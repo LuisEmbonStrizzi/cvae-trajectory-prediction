@@ -20,3 +20,10 @@ venv/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# demo web (Next.js)
+demo/web/node_modules/
+demo/web/.next/
+demo/web/next-env.d.ts
+demo/web/.vercel/
+demo/web/.env*

@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+:root {
+  --acento: #22d3ee;
+  --acento-suave: #7dd3fc;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-inter), sans-serif;
+}
+
+.font-grotesk {
+  font-family: var(--font-grotesk), sans-serif;
+}
+.font-mono {
+  font-family: var(--font-mono), monospace;
+}
+
+.panel {
+  background: rgba(13, 20, 30, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  backdrop-filter: blur(14px);
+  border-radius: 14px;
+}
+
+@keyframes pulso {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(34, 211, 238, 0);
+  }
+}
+.pulso {
+  animation: pulso 1.6s ease-in-out infinite;
+}

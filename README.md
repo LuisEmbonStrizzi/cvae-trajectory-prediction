@@ -3,6 +3,7 @@
 **Multimodal vehicle trajectory prediction in roundabouts with Conditional VAEs** — latent interpretability and cross-roundabout zero-shot transfer.
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21365671.svg)](https://doi.org/10.5281/zenodo.21365671)
+&nbsp; **[▶ Live demo](https://cvae-roundabout-demo.vercel.app)** — watch the model prune 20 futures down to one, in real time.
 
 ![Prediction fans: 20 sampled futures per vehicle](docs/prediction_fans.png)
 
@@ -42,8 +43,17 @@ Trained model weights are included in [`checkpoints/`](checkpoints/) so the note
 ├── checkpoints/    # trained weights incl. the final CVAE-TCN (~260 KB total)
 ├── scripts/        # CLI utilities
 ├── tests/          # unit tests for geometry, windowing and losses
+├── demo/           # interactive web demo (synthetic scenarios, real predictions)
 └── docs/           # published report (EN), AI Fest poster, key figures
 ```
+
+## Interactive demo
+
+**[cvae-roundabout-demo.vercel.app](https://cvae-roundabout-demo.vercel.app)** — vehicles drive
+through a roundabout while the trained checkpoint proposes 20 futures per step and evidence
+prunes the fan until one trajectory locks. Because the rounD license forbids redistributing
+data, the demo's traffic is **synthetic** (procedural paths, see [`demo/`](demo/)); the
+prediction fans are **real samples** from the published model.
 
 ## Run it
 
