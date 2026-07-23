@@ -1,0 +1,29 @@
+# PF_Trayectorias — dependencias del sub-proyecto de código (I302, CVAE/rounD)
+# Instalar:  python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+# Versiones sin fijar a propósito (esqueleto); fijar al congelar el entorno.
+
+# --- núcleo numérico / datos ---
+numpy
+pandas
+scipy
+
+# --- modelos ---
+torch              # CVAE, CVAE-GRU, MLP, trainer (verificado en RTX 3050; CPU también)
+scikit-learn       # RF multi-output, GMM, t-SNE, NMI/ARI
+
+# --- figuras ---
+matplotlib
+
+# --- notebooks ---
+jupyter
+ipykernel
+
+# --- utilidades ---
+tqdm               # barras de progreso en el ventaneo/entrenamiento
+
+# --- tests ---
+pytest
+
+# --- mapas (STRETCH; parseo de lanelet2 .osm / OpenDRIVE .xodr) ---
+# lxml
+# pyproj           # proyección lat/lon (WGS84) → UTM para alinear el lanelet

@@ -1,0 +1,22 @@
+# datos rounD (licencia por solicitud — nunca versionar)
+data/*
+!data/README.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# LaTeX aux
+*.aux
+*.log
+*.out
+*.synctex.gz
+
+# Sistema
+.DS_Store
+Thumbs.db
