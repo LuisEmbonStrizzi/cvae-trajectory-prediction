@@ -18,8 +18,14 @@ Realism notes (so it *feels* like drone traffic, not a diagram):
   · each arm has its own character (length, skew, lane offset) — asymmetric;
   · the background "traffic cloud" is built the same way the original was:
     positions sampled from ~110 ghost vehicles driving every arm→exit combo;
-  · drivers are noisy: smooth speed wander, lateral wiggle, and most entries
-    hesitate (brief slowdown at the yield line) before merging.
+  · driving stats are matched to real recordings: ring speeds of ~4-5 m/s,
+    a personal cruise of 6-7.8 m/s that telegraphs the roundabout, COMFORT
+    braking (~1.3 m/s²), yield/queue creep-holds at the entries, and slow
+    speed wander;
+  · windows are tracker-clean (heading = path tangent, smooth speeds): the
+    fan width the model produces tracks how clean the observed kinematics
+    are — with pristine windows the fans are tight and confident, matching
+    the original demo's statistics (fan spread, pruning survival, minFDE).
 
 Output (same JSON contract as the original playground):
     rotonda.json            — geometry + traffic cloud + track index
@@ -48,25 +54,24 @@ from src import config, data, geometry, modelos  # noqa: E402
 # ---------------------------------------------------------------- geometry ---
 CTR = np.array([80.0, -46.0])   # same scale as loc0 so the canvas tuning holds
 R = 22.0                        # circulating-traffic ring radius (m)
-V_CREEP = 0.35                  # "almost stopped" speed while yielding (m/s)
-MERGE = 0.34                    # rad downstream/upstream of the arm where lanes touch the ring
+MERGE = 0.42                    # rad downstream/upstream of the arm where lanes touch the ring
 
 # Per-arm road character: angle, corridor length beyond the ring, skew of the
 # far heading (bows the whole corridor — entry and exit lanes stay PARALLEL,
 # like one road that only flares into a Y near the ring), lane offset.
 # E/W long, N/S short → wide asymmetric frame like a real drone crop.
 ARM = [
-    {"phi": np.deg2rad(8.0),   "d_in": 36.0, "d_out": 38.0, "skew": +0.24, "off": 3.5},
-    {"phi": np.deg2rad(97.0),  "d_in": 18.0, "d_out": 16.0, "skew": -0.30, "off": 3.3},
-    {"phi": np.deg2rad(183.0), "d_in": 35.0, "d_out": 32.0, "skew": +0.16, "off": 3.6},
-    {"phi": np.deg2rad(272.0), "d_in": 20.0, "d_out": 22.0, "skew": -0.20, "off": 3.4},
+    {"phi": np.deg2rad(8.0),   "d_in": 44.0, "d_out": 46.0, "skew": +0.24, "off": 3.5},
+    {"phi": np.deg2rad(97.0),  "d_in": 24.0, "d_out": 21.0, "skew": -0.30, "off": 3.3},
+    {"phi": np.deg2rad(183.0), "d_in": 42.0, "d_out": 38.0, "skew": +0.16, "off": 3.6},
+    {"phi": np.deg2rad(272.0), "d_in": 27.0, "d_out": 30.0, "skew": -0.20, "off": 3.4},
 ]
 
 CLASSES = ["auto", "camion", "van"]            # display names used by the app
 DYN = {                          # vmax (m/s), a_lat, a_acc, a_dec (m/s²)
-    "auto":   (12.5, 2.3, 1.9, 2.6),
-    "van":    (11.0, 2.0, 1.6, 2.4),
-    "camion": (8.8, 1.5, 1.1, 2.0),
+    "auto":   (9.4, 2.3, 1.3, 1.4),            # comfort accel/braking — humans
+    "van":    (8.6, 2.1, 1.2, 1.3),            # brake EARLY and gently, and the
+    "camion": (7.4, 1.6, 0.9, 1.1),            # model expects exactly that
 }
 
 OBS, PRED, STRIDE, FREQ = config.OBS, config.PRED, config.STRIDE, config.FREQ_HZ
@@ -113,7 +118,7 @@ def entry_sweep(arm, rng, Rr):
     p_far = CTR + (R + arm["d_in"]) * u(arm["phi"] + arm["skew"] * 0.55) + off * n(arm["phi"])
     q = CTR + Rr * u(a_in)
     c1 = p_far + arm["d_in"] * rng.uniform(0.40, 0.52) * far_dir
-    c2 = q - rng.uniform(10.0, 14.0) * n(a_in)
+    c2 = q - rng.uniform(15.0, 20.0) * n(a_in)
     return bezier(p_far, c1, c2, q), a_in
 
 
@@ -149,8 +154,8 @@ def build_path(arm_in, arm_out, rng, ring_sd=0.8):
     poly, S = resample(np.vstack([ein, arc, eout]), ds=0.1)
     # lateral wiggle: drivers don't hold the lane center perfectly
     ph = rng.uniform(0.0, 2 * np.pi, 2)
-    w = (0.16 * np.sin(2 * np.pi * S / rng.uniform(40.0, 60.0) + ph[0])
-         + 0.10 * np.sin(2 * np.pi * S / rng.uniform(15.0, 25.0) + ph[1]))
+    w = (0.09 * np.sin(2 * np.pi * S / rng.uniform(40.0, 60.0) + ph[0])
+         + 0.05 * np.sin(2 * np.pi * S / rng.uniform(15.0, 25.0) + ph[1]))
     g = np.gradient(poly, axis=0)
     nrm = np.column_stack([-g[:, 1], g[:, 0]])
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-9
@@ -161,32 +166,40 @@ def build_path(arm_in, arm_out, rng, ring_sd=0.8):
     return poly, S, s_merge
 
 
-def plan_speed(poly, S, clase, rng, s_merge=None, hesitate=False, stop=None):
-    """Curvature-limited speed profile with accel limits, speed wander, an optional
-    hesitation at the yield line and an optional scripted full stop."""
+def plan_speed(poly, S, clase, rng, holds=()):
+    """Tracker-clean speed profile: curvature-limited, capped at a per-vehicle
+    RING SPEED (real circulating traffic sits at ~4.5-6 m/s regardless of what
+    lateral acceleration would allow), accel/decel-limited, with a slow wander
+    and creep-holds (yields/queues) baked in as slow zones.
+
+    Why a planner and not a model-in-the-loop rollout: the fan width the demo
+    shows is a function of how CLEAN the observed kinematics are — feeding the
+    checkpoint windows with tracker-like smoothness is what reproduces the
+    original's tight, confident fans (verified by feature ablation: replacing
+    the observed past with a perfect arc collapses the fan to the model's
+    floor). A rollout re-injects step noise and erratic speed patterns, and
+    the model reads that as an unpredictable driver.
+    """
     vmax, a_lat, a_acc, a_dec = DYN[clase]
     ds = S[1] - S[0]
     g = np.gradient(poly, axis=0)
     psi = np.unwrap(np.arctan2(g[:, 1], g[:, 0]))
     kappa = smooth(np.abs(np.gradient(psi)) / ds, 51)
-    vlim = np.minimum(vmax * rng.uniform(0.88, 1.08), np.sqrt(a_lat / np.maximum(kappa, 1e-4)))
-    vlim = np.maximum(smooth(vlim, 51), 1.2)
-
-    # smooth speed wander (nobody drives on cruise control in a roundabout)
+    d_ctr = np.linalg.norm(poly - CTR, axis=1)
+    ring_v = rng.uniform(3.6, 5.4)                      # personal circulating speed
+    cruise = rng.uniform(6.0, 7.8)                      # approach/exit cruise — real
+    vlim = np.minimum(vmax * rng.uniform(0.90, 1.05),   # drivers already telegraph
+                      np.sqrt(a_lat / np.maximum(kappa, 1e-4)))   # the roundabout
+    vlim = np.minimum(vlim, cruise)
+    vlim = np.where(d_ctr < R + 7.0, np.minimum(vlim, ring_v), vlim)
+    vlim = np.maximum(smooth(vlim, 51), 0.9)
     z = smooth(np.cumsum(rng.normal(0.0, 1.0, len(vlim))), 201)
     z = (z - z.mean()) / (z.std() + 1e-9)
-    vlim = vlim * (1.0 + 0.06 * z)
-
-    if hesitate and s_merge is not None:   # brief doubt at the yield line
-        i1 = int((s_merge - rng.uniform(0.5, 2.0)) / ds)
-        i0 = int((s_merge - rng.uniform(5.0, 9.0)) / ds)
-        vlim[max(i0, 0): max(i1, 1)] = rng.uniform(1.6, 3.8)
-    if stop is not None:                   # scripted yield: hold V_CREEP for hold_s seconds
-        s_stop, hold_s = stop
-        i0 = int(s_stop / ds)
-        i1 = i0 + max(int(hold_s * V_CREEP / ds), 3)
-        vlim[i0:i1] = V_CREEP
-
+    vlim = vlim * (1.0 + 0.05 * z)
+    for h_s, dur, vc in holds:                          # creep-hold: vc m/s over ~dur s
+        i0 = int(max(h_s, 0.0) / ds)
+        i1 = i0 + max(int(max(vc, 0.15) * dur / ds), 3)
+        vlim[i0:i1] = vc
     v = vlim.copy()
     for i in range(1, len(v)):
         v[i] = min(v[i], np.sqrt(v[i - 1] ** 2 + 2 * a_acc * ds))
@@ -196,26 +209,43 @@ def plan_speed(poly, S, clase, rng, s_merge=None, hesitate=False, stop=None):
     return v, psi, t
 
 
+ONEHOT = {"auto": [1, 0, 0], "camion": [0, 1, 0], "van": [0, 0, 1]}
+
+
 def sample_5hz(poly, S, v, psi, t):
-    """World-frame series at 5 Hz: position, heading (deg) and velocity."""
+    """World-frame series at 5 Hz. Heading = path tangent and velocity = v·tangent,
+    exactly consistent with the positions — pristine, tracker-like windows."""
     T = np.arange(0.0, t[-1] - 0.05, 1.0 / FREQ)
     s_t = np.interp(T, t, S)
     pos = np.column_stack([np.interp(s_t, S, poly[:, 0]), np.interp(s_t, S, poly[:, 1])])
-    psi_t = np.interp(s_t, S, psi)
+    psi_t = np.interp(s_t, S, np.degrees(psi))
     v_t = np.interp(T, t, v)
-    vel = np.column_stack([v_t * np.cos(psi_t), v_t * np.sin(psi_t)])
-    return {"pos": pos, "head": np.degrees(psi_t), "vel": vel, "t": T}
+    rad = np.radians(psi_t)
+    vel = np.column_stack([v_t * np.cos(rad), v_t * np.sin(rad)])
+    return {"pos": pos, "head": psi_t, "vel": vel, "t": T}
 
 
-def make_track(arm_in, arm_out, clase, rng, hesitate=False, stop_at_entry=None):
+def make_track(arm_in, arm_out, clase, rng, model=None, hesitate=False, stop_at_entry=None,
+               trim_after=32):
     poly, S, s_merge = build_path(arm_in, arm_out, rng)
-    stop = None
+    holds = []
     if stop_at_entry is not None:          # scripted yield ~6 m before touching the ring
-        stop = (s_merge - rng.uniform(5.5, 7.0), stop_at_entry)
-    v, psi, t = plan_speed(poly, S, clase, rng,
-                           s_merge=s_merge, hesitate=hesitate, stop=stop)
+        holds.append([s_merge - rng.uniform(5.5, 7.0), stop_at_entry, 0.25])
+    elif hesitate:                          # queue/yield creep at the entry
+        holds.append([s_merge - rng.uniform(3.5, 7.0), rng.uniform(2.0, 6.0),
+                      rng.uniform(0.15, 0.6)])
+    v, psi, t = plan_speed(poly, S, clase, rng, holds=holds)
     tr = sample_5hz(poly, S, v, psi, t)
     tr["clase"] = clase
+    # demo-sized tracks: once well past the ring, cut the tail
+    lim = trim_after * STRIDE + OBS
+    if len(tr["pos"]) > lim:
+        d = np.linalg.norm(tr["pos"] - CTR, axis=1)
+        beyond = np.where(d[lim:] > R + 10.0)[0]
+        cut = lim + (int(beyond[0]) if len(beyond) else len(d) - lim - 1)
+        if d[min(cut, len(d) - 1)] > R + 10.0:
+            for k in ("pos", "head", "vel", "t"):
+                tr[k] = tr[k][:cut]
     return tr
 
 
@@ -241,8 +271,7 @@ def tw(traj, origin, theta):
 def windows_of(tr):
     """Anchors every 1 s → contexts c (T,26) + frames (T,3), exactly as build_dataset."""
     # static3: one-hot in CLASS_ORDER = (car, truck, van) — display names are es
-    onehot = np.array({"auto": [1, 0, 0], "camion": [0, 1, 0], "van": [0, 0, 1]}[tr["clase"]],
-                      dtype=float)
+    onehot = np.array(ONEHOT[tr["clase"]], dtype=float)
     N = len(tr["pos"])
     anchors = list(range(OBS - 1, N - PRED, STRIDE))
     C, frames = [], []
@@ -289,6 +318,33 @@ def time_at_angle(tr, target_ang):
 
 
 # ------------------------------------------------------------------ scenes ---
+def deconflict(trs, offs, min_gap=3.5, skip=()):
+    """Nudge later vehicles' start offsets so no two are ever closer than
+    min_gap on the shared timeline (pairs in `skip` are exempt — e.g. the
+    scripted yield, whose closeness is the point)."""
+    offs = list(offs)
+    for i in range(1, len(trs)):
+        for _ in range(12):
+            clash = False
+            for j in range(i):
+                if (j, i) in skip or (i, j) in skip:
+                    continue
+                t0 = max(offs[i], offs[j])
+                t1 = min(offs[i] + trs[i]["t"][-1], offs[j] + trs[j]["t"][-1])
+                tt = np.arange(t0, t1, 0.4)
+                if not len(tt):
+                    continue
+                ia = np.clip(np.round((tt - offs[i]) * FREQ).astype(int), 0, len(trs[i]["pos"]) - 1)
+                ib = np.clip(np.round((tt - offs[j]) * FREQ).astype(int), 0, len(trs[j]["pos"]) - 1)
+                if np.min(np.linalg.norm(trs[i]["pos"][ia] - trs[j]["pos"][ib], axis=1)) < min_gap:
+                    clash = True
+                    break
+            if not clash:
+                break
+            offs[i] += 1.3
+    return offs
+
+
 def make_bg(rng, n_ghosts=110, target=6200):
     """Traffic cloud built like the original one: positions sampled from ghost
     vehicles driving every arm→exit combo (corridors and density emerge naturally),
@@ -336,37 +392,40 @@ def main():
     ]
     indice = []
     for k, (ai, ao, cl) in enumerate(recipes, start=1):
-        tr = make_track(ai, ao, cl, rng, hesitate=rng.random() < 0.55)
+        tr = make_track(ai, ao, cl, rng, model, hesitate=rng.random() < 0.55)
         doc = doc_vehiculo(tr, model, f"s0_t{100 + k}")
         (out / "tracks" / f"{doc['id']}.json").write_text(json.dumps(doc, separators=(",", ":")))
         indice.append({"id": doc["id"], "clase": doc["clase"], "T": len(doc["camino"])})
-        print(f"[demo] {doc['id']}: arm {ai}→{ao} clase={cl} T={len(doc['camino'])}")
+        vmed = float(np.median(np.linalg.norm(tr["vel"], axis=1)))
+        print(f"[demo] {doc['id']}: arm {ai}→{ao} clase={cl} T={len(doc['camino'])} vmed={vmed:.1f}")
 
     # ---- scene: several vehicles on a shared timeline ----
     specs = [(0, 2, "auto", 0.0), (1, 3, "van", 2.0), (2, 0, "auto", 4.5),
              (3, 1, "camion", 7.0), (0, 1, "auto", 10.0)]
-    vehs = []
-    for k, (ai, ao, cl, t0) in enumerate(specs, start=1):
-        tr = make_track(ai, ao, cl, rng, hesitate=rng.random() < 0.5)
-        vehs.append(doc_vehiculo(tr, model, f"s0_m{k}", offset=t0))
+    trs = [make_track(ai, ao, cl, rng, model, hesitate=rng.random() < 0.5, trim_after=26)
+           for ai, ao, cl, _ in specs]
+    offs = deconflict(trs, [t0 for *_, t0 in specs])
+    vehs = [doc_vehiculo(tr, model, f"s0_m{k}", offset=off)
+            for k, (tr, off) in enumerate(zip(trs, offs), start=1)]
     dur = max(v["offset"] + len(v["camino"]) + 4 for v in vehs)
     multi = {"id": "multi", "titulo": "Several vehicles at once",
              "dur": round(float(dur), 1), "momentos": [], "vehiculos": vehs}
     (out / "escenas" / "multi.json").write_text(json.dumps(multi, separators=(",", ":")))
-    print(f"[demo] scene multi: {len(vehs)} vehicles, ~{dur:.0f}s")
+    print(f"[demo] scene multi: {len(vehs)} vehicles, offsets {[round(o,1) for o in offs]}, ~{dur:.0f}s")
 
     # ---- scene: scripted yield (A waits at the entry while B passes) ----
-    trA = make_track(2, 0, "auto", rng, stop_at_entry=4.5)
-    trB = make_track(1, 3, "van", rng)
+    trA = make_track(2, 0, "auto", rng, model, stop_at_entry=4.5, trim_after=26)
+    trB = make_track(1, 3, "van", rng, model, trim_after=26)
     dA = np.linalg.norm(trA["pos"] - CTR, axis=1)
-    t_stop = float(trA["t"][np.argmax((dA < R + 8.0) & (np.linalg.norm(trA["vel"], axis=1) < 1.0))])
+    t_stop = float(trA["t"][np.argmax((dA < R + 10.0) & (np.linalg.norm(trA["vel"], axis=1) < 1.0))])
     entry_ang = ARM[2]["phi"] + MERGE
     tauB = time_at_angle(trB, entry_ang)
     offB = max(t_stop + 2.2 - (tauB if tauB else 8.0), 0.3)
-    trC = make_track(3, 1, "auto", rng, hesitate=True)
-    vehs = [doc_vehiculo(trA, model, "s0_i1", offset=0.0),
-            doc_vehiculo(trB, model, "s0_i2", offset=offB),
-            doc_vehiculo(trC, model, "s0_i3", offset=t_stop + 6.0)]
+    trC = make_track(3, 1, "auto", rng, model, hesitate=True, trim_after=26)
+    offs = deconflict([trA, trB, trC], [0.0, offB, t_stop + 6.0], skip={(0, 1)})
+    vehs = [doc_vehiculo(trA, model, "s0_i1", offset=offs[0]),
+            doc_vehiculo(trB, model, "s0_i2", offset=offs[1]),
+            doc_vehiculo(trC, model, "s0_i3", offset=offs[2])]
     vehs[0]["rol"] = "yields"
     vehs[1]["rol"] = "has priority"
     t_resume = float(trA["t"][np.argmax((trA["t"] > t_stop + 2.0)
