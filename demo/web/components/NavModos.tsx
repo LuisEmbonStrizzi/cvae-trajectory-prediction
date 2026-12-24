@@ -12,7 +12,7 @@ const MODOS = [
 export default function NavModos() {
   const ruta = usePathname();
   return (
-    <nav className="panel fixed left-1/2 top-5 z-10 flex -translate-x-1/2 items-center gap-1 p-1 font-mono text-[12px]">
+    <nav className="panel fixed left-1/2 top-3 z-10 flex -translate-x-1/2 whitespace-nowrap md:top-5 items-center gap-1 p-1 font-mono text-[12px]">
       {MODOS.map((m) => (
         <Link
           key={m.href}

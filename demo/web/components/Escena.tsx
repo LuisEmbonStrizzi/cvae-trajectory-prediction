@@ -456,19 +456,19 @@ export default function Escena({ archivo, descripcion }: { archivo: string; desc
     <div className="relative h-full w-full">
       <canvas ref={lienzoRef} className="h-full w-full" />
 
-      <div className="absolute left-5 top-5 select-none">
-        <div className="font-mono text-[11px] tracking-[0.22em] text-cyan-300/90">
+      <div className="absolute left-4 right-4 top-16 select-none md:left-5 md:right-auto md:top-5">
+        <div className="hidden font-mono text-[11px] tracking-[0.22em] text-cyan-300/90 md:block">
           SYNTHETIC SCENARIO · REAL CVAE-TCN CHECKPOINT
         </div>
-        <h1 className="font-grotesk mt-1 text-2xl font-bold text-slate-100">
+        <h1 className="font-grotesk text-xl font-bold text-slate-100 md:mt-1 md:text-2xl">
           {titulo || "Scene"}
           <span className="text-cyan-300">.</span>
         </h1>
-        <div className="mt-0.5 max-w-md text-[13px] text-slate-400">{descripcion}</div>
+        <div className="mt-0.5 hidden max-w-md text-[13px] text-slate-400 md:block">{descripcion}</div>
       </div>
 
       {/* vehículos */}
-      <div className="panel absolute right-5 top-5 w-64 p-4 font-mono text-[12px]">
+      <div className="panel absolute right-4 top-28 w-48 p-3 font-mono text-[11px] md:right-5 md:top-5 md:w-64 md:p-4 md:text-[12px]">
         <div className="mb-2 text-slate-400">VEHICLES IN THE SCENE</div>
         {chips.length === 0 && <div className="text-slate-500">—</div>}
         {chips.map((ch) => (
@@ -485,13 +485,13 @@ export default function Escena({ archivo, descripcion }: { archivo: string; desc
 
       {/* momento (subtítulo) */}
       {momento && (
-        <div className="panel absolute bottom-24 left-1/2 -translate-x-1/2 px-5 py-2.5 font-mono text-[13px] text-amber-200">
+        <div className="panel absolute bottom-52 left-1/2 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 px-4 py-2 text-center font-mono text-[12px] text-amber-200 md:bottom-24 md:px-5 md:py-2.5 md:text-[13px]">
           {momento}
         </div>
       )}
 
       {/* controles */}
-      <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3">
+      <div className="absolute bottom-4 left-1/2 flex w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 md:bottom-6 md:w-auto md:flex-nowrap md:gap-3">
         <button
           onClick={reproducir}
           disabled={fase === "cargando" || fase === "corriendo" || fase === "error"}
@@ -523,7 +523,7 @@ export default function Escena({ archivo, descripcion }: { archivo: string; desc
       </div>
 
       {/* synthetic-data disclaimer */}
-      <div className="panel absolute bottom-6 right-5 max-w-[15rem] p-3 font-mono text-[10px] leading-relaxed text-slate-500">
+      <div className="panel absolute bottom-32 left-4 right-4 p-2.5 font-mono text-[10px] leading-relaxed text-slate-500 md:bottom-6 md:left-auto md:right-5 md:max-w-[15rem] md:p-3">
         Traffic is <span className="text-slate-300">synthetic</span> (the rounD license forbids
         redistribution) — every prediction fan is a real sample from the trained checkpoint.{" "}
         <a

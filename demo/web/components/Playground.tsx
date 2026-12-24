@@ -523,20 +523,20 @@ export default function Playground() {
       <canvas ref={lienzoRef} className="h-full w-full" />
 
       {/* título */}
-      <div className="absolute left-5 top-5 select-none">
-        <div className="font-mono text-[11px] tracking-[0.22em] text-cyan-300/90">
+      <div className="absolute left-4 right-4 top-16 select-none md:left-5 md:right-auto md:top-5">
+        <div className="hidden font-mono text-[11px] tracking-[0.22em] text-cyan-300/90 md:block">
           SYNTHETIC SCENARIO · REAL CVAE-TCN CHECKPOINT
         </div>
-        <h1 className="font-grotesk mt-1 text-2xl font-bold text-slate-100">
+        <h1 className="font-grotesk text-xl font-bold text-slate-100 md:mt-1 md:text-2xl">
           A 2D latent uncovers intent<span className="text-cyan-300">.</span>
         </h1>
-        <div className="mt-0.5 text-[13px] text-slate-400">
+        <div className="mt-0.5 hidden text-[13px] text-slate-400 md:block">
           CVAE-TCN · 20 futures per step · evidence prunes them down to one
         </div>
       </div>
 
       {/* panel de estado */}
-      <div className={`panel absolute right-5 top-5 w-64 p-4 font-mono text-[12px] ${hud.estado === "TRAJECTORY LOCKED" ? "ring-1 ring-cyan-400/50" : ""}`}>
+      <div className={`panel absolute right-4 top-28 w-48 p-3 font-mono text-[11px] md:right-5 md:top-5 md:w-64 md:p-4 md:text-[12px] ${hud.estado === "TRAJECTORY LOCKED" ? "ring-1 ring-cyan-400/50" : ""}`}>
         <div className="flex items-baseline justify-between">
           <span className="text-slate-400">VEHICLE</span>
           <span className="text-slate-100">{hud.clase ? NOMBRES[hud.clase] : "—"}</span>
@@ -587,7 +587,7 @@ export default function Playground() {
       </div>
 
       {/* controles */}
-      <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3">
+      <div className="absolute bottom-4 left-1/2 flex w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 md:bottom-6 md:w-auto md:flex-nowrap md:gap-3">
         <button
           onClick={generar}
           disabled={!listo || hud.fase === "cargando" || corriendo}
@@ -626,7 +626,7 @@ export default function Playground() {
       </div>
 
       {/* leyenda */}
-      <div className="panel absolute bottom-6 left-5 p-3 font-mono text-[11px] text-slate-400">
+      <div className="panel absolute bottom-6 left-5 hidden p-3 font-mono text-[11px] text-slate-400 md:block">
         <div className="flex items-center gap-2">
           <span className="inline-block h-[2px] w-6 bg-sky-300/80" /> CVAE-TCN hypotheses (20 per step)
         </div>
@@ -639,7 +639,7 @@ export default function Playground() {
       </div>
 
       {/* synthetic-data disclaimer */}
-      <div className="panel absolute bottom-6 right-5 max-w-[15rem] p-3 font-mono text-[10px] leading-relaxed text-slate-500">
+      <div className="panel absolute bottom-32 left-4 right-4 p-2.5 font-mono text-[10px] leading-relaxed text-slate-500 md:bottom-6 md:left-auto md:right-5 md:max-w-[15rem] md:p-3">
         Traffic is <span className="text-slate-300">synthetic</span> (the rounD license forbids
         redistribution) — every prediction fan is a real sample from the trained checkpoint.{" "}
         <a
